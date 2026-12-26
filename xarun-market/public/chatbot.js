@@ -1,7 +1,6 @@
 import {answer} from './chatbot-core.js';
 const root=document.createElement('div');
-root.innerHTML=`<button class="chat-launcher" id="chat-launcher" aria-expanded="false" aria-controls="chat-window"><span aria-hidden="true">✦</span> Chat with us</button>
-<section class="chat-window" id="chat-window" aria-label="Xarun shopping assistant" hidden>
+root.innerHTML=`<section class="chat-window" id="chat-window" aria-label="Xarun shopping assistant" hidden>
  <div class="chat-heading"><div><b>Xarun assistant</b><small>Product & shopping help</small></div><button id="chat-close" aria-label="Close chat">×</button></div>
  <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
  <div class="chat-suggestions" aria-label="Suggested questions"><button>Products under $20</button><button>Payment options</button><button>Track my order</button></div>
@@ -11,7 +10,7 @@ root.innerHTML=`<button class="chat-launcher" id="chat-launcher" aria-expanded="
 document.body.append(root);
 const get=id=>document.getElementById(id),log=get('chat-messages');
 let returnFocus;
-function toggle(open){get('chat-window').hidden=!open;get('chat-launcher').setAttribute('aria-expanded',String(open));if(open){returnFocus=document.activeElement;get('chat-input').focus()}else{returnFocus?.focus()}}
+function toggle(open){get('chat-window').hidden=!open;get('help')?.setAttribute('aria-expanded',String(open));if(open){returnFocus=document.activeElement;get('chat-input').focus()}else{returnFocus?.focus()}}
 function message(text,who='assistant'){
  const item=document.createElement('div');item.className='chat-message '+who;
  const label=document.createElement('small');label.textContent=who==='user'?'You':'Xarun assistant';
@@ -33,9 +32,10 @@ function ask(text){
  log.scrollTop=log.scrollHeight;get('chat-input').focus();
 }
 message('Hello! Salaam! Welcome to Xarun Market. I can help you find products, check prices and understand checkout. What can I help you with?');
-get('chat-launcher').onclick=()=>toggle(get('chat-window').hidden);
 get('chat-close').onclick=()=>toggle(false);
-get('help').onclick=()=>toggle(true);
+get('help')?.setAttribute('aria-expanded','false');
+get('help')?.setAttribute('aria-controls','chat-window');
+get('help').onclick=()=>toggle(get('chat-window').hidden);
 get('chat-form').onsubmit=e=>{e.preventDefault();ask(get('chat-input').value)};
 root.querySelectorAll('.chat-suggestions button').forEach(button=>button.onclick=()=>ask(button.textContent));
 root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!get('chat-window').hidden){e.preventDefault();toggle(false)}});
