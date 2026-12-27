@@ -3,12 +3,12 @@ base = "xarun-market"
 command = "npm run build"
 publish = "site"
 
-[functions]
-directory = "netlify/functions"
-node_bundler = "esbuild"
+[[redirects]]
+from = "/account"
+to = "/account.html"
+status = 200
 
 [[redirects]]
-from = "/*"
-to = "/.netlify/functions/app"
+from = "/admin"
+to = "/admin.html"
 status = 200
-force = true

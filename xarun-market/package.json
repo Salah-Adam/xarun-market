@@ -3,13 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --env-file=.env scripts/dev.mjs",
+    "dev": "node scripts/preview.mjs",
+    "preview": "node scripts/preview.mjs",
     "build": "node build.mjs",
-    "db:migrate": "node --env-file=.env scripts/migrate.mjs",
-    "test": "node --test scripts/auth.test.mjs",
-    "db:import": "node --env-file=.env scripts/import-orders.mjs"
+    "test": "node --test scripts/chatbot.test.mjs",
+    "upload:images": "node --env-file=.env scripts/upload-product-images.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
     "pg": "^8.16.3"
   },
   "engines": {

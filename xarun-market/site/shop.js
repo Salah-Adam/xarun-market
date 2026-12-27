@@ -1,0 +1,229 @@
+import { supabase, esc, usd, moneyCents, storagePublicUrl, localFallbackImage, getSessionUser } from './supabase-client.js';
+
+const groups = ['Fashion', 'Electronics', 'Food'];
+const FALLBACK_EXTS = ['png', 'webp', 'webp', 'webp', 'jpg', 'jpg', 'webp', 'webp', 'jpg', 'webp', 'jpg', 'jpg', 'jpg', 'png', 'jpg'];
+const el = id => document.getElementById(id);
+const read = (key, def) => { try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(def)); } catch { return def; } };
+const save = (key, val) => localStorage.setItem(key, JSON.stringify(val));
+
+let products = [];
+let cart = read('cart', {});
+let group = 'All';
+
+// Expose catalog/cart/actions on window for chatbot.js compatibility
+window.data = [];
+window.cart = cart;
+
+const categoryOf = i => products[i]?.category || groups[Math.floor(i / 5)] || 'Food';
+const imgTag = i => {
+  const p = products[i];
+  if (!p) return '';
+  const fallback = esc(localFallbackImage(p.image_path));
+  return `<img class="photo" alt="${esc(p.name)}" loading="lazy" decoding="async" width="500" height="400" src="${esc(storagePublicUrl(p.image_path))}" data-fallback="${fallback}" onerror="if(this.dataset.step!=='1'){this.dataset.step='1';this.src=this.dataset.fallback;}else{this.onerror=null;this.src='/placeholder.svg';}">`;
+};
+
+function syncGlobals() {
+  window.data = products.map(p => [
+    p.name,
+    p.price_cents / 100,
+    p.description,
+    p.category,
+    p.image_path,
+    storagePublicUrl(p.image_path),
+    p.id
+  ]);
+  window.cart = cart;
+}
+
+function tile(i) {
+  const p = products[i];
+  return `<button class="tile" onclick="detail(${i})">${imgTag(i)}<small>${esc(p.category)}</small><span>${esc(p.name)}</span><b>${usd(p.price_cents / 100)}</b></button>`;
+}
+
+function favorites() { return read('favorites', []); }
+function toggleSaved(i) {
+  const saved = favorites();
+  save('favorites', saved.includes(i) ? saved.filter(n => n !== i) : [...saved, i]);
+  render();
+}
+
+function card(i) {
+  const isSaved = favorites().includes(i);
+  return `<article class="productwrap">${tile(i)}<div class="actions"><button onclick="change(${i},1)">Quick add</button><button aria-pressed="${isSaved}" onclick="toggleSaved(${i})">${isSaved ? '♥ Saved' : '♡ Save'}</button></div></article>`;
+}
+
+function render() {
+  const q = el('search').value.toLowerCase();
+  const ids = products
+    .map((_, i) => i)
+    .filter(i => (group === 'All' || products[i].category === group) && products[i].name.toLowerCase().includes(q));
+  const sort = el('sort').selectedIndex;
+  if (sort) ids.sort((a, b) => (products[a].price_cents - products[b].price_cents) * (sort === 1 ? 1 : -1));
+  el('products').innerHTML = ids.map(card).join('') || 'No matching products.';
+  el('filters').innerHTML = ['All', ...groups]
+    .map(g => `<button class="${group === g ? 'active' : ''}" data-filter="${g}">${g}</button>`)
+    .join(' ');
+  el('filters').querySelectorAll('button').forEach(b => { b.onclick = () => { group = b.dataset.filter; render(); }; });
+  const count = Object.entries(cart).reduce((sum, [i, n]) => sum + (products[i] ? n : 0), 0);
+  el('bag').textContent = `Cart (${count})`;
+  syncGlobals();
+}
+
+function show(html) {
+  el('panel').innerHTML = html;
+  if (!el('modal').open) el('modal').showModal();
+  el('modal').scrollTop = 0;
+}
+
+function detail(i) {
+  const p = products[i];
+  if (!p) return;
+  save('viewed', p.category);
+  const recs = products
+    .map((_, j) => j !== i && products[j].category === p.category ? `<button onclick="detail(${j})">${esc(products[j].name)}</button>` : '')
+    .join(' ');
+  show(`<h2>${esc(p.name)}</h2>${imgTag(i)}<p>${esc(p.description)}</p><p>In stock · ${moneyCents(p.price_cents)}</p><button class="buy" onclick="change(${i},1)">Add to cart</button><h3>Recommended for you</h3>${recs}`);
+}
+
+function change(i, n) {
+  cart[i] = (cart[i] || 0) + n;
+  if (cart[i] <= 0) delete cart[i];
+  save('cart', cart);
+  render();
+  basket();
+}
+
+const totalCents = () => Object.entries(cart).reduce((s, [i, n]) => s + (products[i] ? n * products[i].price_cents : 0), 0);
+
+function basket() {
+  const entries = Object.entries(cart).filter(([i, n]) => products[i] && n > 0);
+  show('<h2>Your cart</h2>' + (entries.length
+    ? entries.map(([i, n]) => `<div class="row">${esc(products[i].name)} · ${moneyCents(products[i].price_cents * n)}<p><button aria-label="Decrease quantity" onclick="change(${i},-1)">−</button> ${n} <button aria-label="Increase quantity" onclick="change(${i},1)">+</button> <button onclick="change(${i},-${n})">Remove</button></p></div>`).join('')
+      + `<p>Total <b>${moneyCents(totalCents())}</b></p><button class="buy" onclick="checkout()">Checkout</button>`
+    : 'Your cart is empty.'));
+}
+
+async function checkout() {
+  const user = await getSessionUser();
+  if (!user) {
+    show('<h2>Sign in to checkout</h2><p>Your orders will be saved to your account. Your cart is saved in this browser.</p><a class="primary" href="/account?return=checkout">Sign in with email</a>');
+    return;
+  }
+
+  const entries = Object.entries(cart).filter(([i, n]) => products[i] && n > 0);
+  if (!entries.length) { basket(); return; }
+
+  show(`<h2>Checkout</h2><p>${entries.map(([i, n]) => `${esc(products[i].name)} × ${n}`).join(' • ')}</p>
+    <form id="order">
+      ${['Name', 'Phone', 'City', 'Address'].map(k => `<label>${k}<input required maxlength="240" ${k === 'Phone' ? 'type="tel"' : ''}></label>`).join('')}
+      <label>Payment method<select>${['EVC Plus', 'Zaad', 'eDahab', 'Cash on delivery'].map(k => `<option>${k}</option>`).join('')}</select></label>
+      <p>Demo checkout. Your delivery details are visible to the store admin. No payment is collected.</p>
+      <button class="buy">Place order · ${moneyCents(totalCents())}</button>
+      <p role="status" id="error"></p>
+    </form>`);
+
+  el('order').onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    const items = entries.map(([i, n]) => [products[i].id, n]);
+    const customer = [...form.querySelectorAll('input')].map(f => f.value.trim());
+    const method = form.querySelector('select').value;
+    const fingerprint = JSON.stringify([items, customer, method]);
+    const pending = read('pendingOrder', null);
+    const id = pending?.fingerprint === fingerprint ? pending.id : 'XM-' + crypto.randomUUID().toUpperCase();
+    save('pendingOrder', { id, fingerprint });
+
+    try {
+      const { data, error } = await supabase.rpc('place_order', {
+        p_id: id,
+        p_items: items,
+        p_customer: customer,
+        p_method: method
+      });
+      if (error) throw new Error(error.message);
+      save('pendingOrder', null);
+      cart = {};
+      save('cart', cart);
+      render();
+      show(`<h2>Order confirmed</h2><p>Use this number to track your order:</p><b>${esc(data?.id || id)}</b><p><a href="/account">View my orders →</a></p>`);
+    } catch (err) {
+      el('error').textContent = err.message || 'Unable to place order. Please try again.';
+      button.disabled = false;
+    }
+  };
+}
+
+function openTrack() {
+  show(`<h2>Track your order</h2>
+    <form id="lookup"><label>Order number<input required id="number" placeholder="XM-…"></label><button>Find order</button></form>
+    <p id="status" role="status"></p>`);
+  el('lookup').onsubmit = async e => {
+    e.preventDefault();
+    const id = el('number').value.trim().toUpperCase();
+    try {
+      const { data, error } = await supabase.rpc('track_order', { p_id: id });
+      if (error) throw error;
+      el('status').textContent = data
+        ? `${data.status} · ${moneyCents(data.total_cents)} · ${data.method}`
+        : 'Order not found.';
+    } catch {
+      el('status').textContent = 'Tracking is unavailable. Please try again.';
+    }
+  };
+}
+
+function browse(department) {
+  group = department;
+  el('search').value = '';
+  render();
+}
+
+// Expose functions used by inline onclick handlers & chatbot.js
+Object.assign(window, { detail, change, toggleSaved, basket, checkout, browse, categoryOf });
+
+async function loadProducts() {
+  try {
+    const { data, error } = await supabase
+      .from('products')
+      .select('id, name, price_cents, category, description, image_path')
+      .eq('active', true)
+      .order('sort_order')
+      .order('id');
+    if (error) throw error;
+    products = data || [];
+  } catch {
+    try {
+      const res = await fetch('/catalog.json');
+      const fallback = await res.json();
+      products = fallback.map((p, i) => ({
+        id: i,
+        name: p[0],
+        price_cents: Math.round(Number(p[1]) * 100),
+        category: groups[Math.floor(i / 5)],
+        description: p[2],
+        image_path: `${i}.${FALLBACK_EXTS[i] || 'jpg'}`
+      }));
+    } catch {
+      el('products').textContent = 'Unable to load products right now.';
+      return;
+    }
+  }
+  render();
+  if (new URLSearchParams(location.search).get('open') === 'cart') {
+    history.replaceState(null, '', location.pathname + location.hash);
+    basket();
+  }
+}
+
+el('bag').onclick = basket;
+el('modal-close').onclick = () => el('modal').close();
+el('search').oninput = el('sort').onchange = render;
+el('track').onclick = openTrack;
+el('saved').onclick = el('foot-saved').onclick = () => show('<h2>Saved products</h2>' + (favorites().filter(i => products[i]).length ? favorites().filter(i => products[i]).map(tile).join('') : 'Save a product to find it here.'));
+document.querySelectorAll('[data-dept]').forEach(a => a.onclick = () => browse(a.dataset.dept));
+document.body.classList.toggle('dark', read('dark', false));
+el('theme').onclick = () => save('dark', document.body.classList.toggle('dark'));
+
+loadProducts();

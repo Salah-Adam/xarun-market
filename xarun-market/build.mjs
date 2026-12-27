@@ -1,16 +1,54 @@
 import fs from 'node:fs';
-const read=p=>fs.readFileSync(p,'utf8');
-const catalog=JSON.parse(read('public/catalog.json')).map((p,i)=>[...p.slice(0,5),'/products/'+i+'.image']);
-const assets={};
-for(const [route,file,type] of [['/','index.html','text/html'],['/admin','admin.html','text/html'],['/account','account.html','text/html'],['/account.js','account.js','text/javascript'],['/shop.js','shop.js','text/javascript'],['/admin.js','admin.js','text/javascript'],['/style.css','style.css','text/css'],['/placeholder.svg','placeholder.svg','image/svg+xml']]){
- let body=read('public/'+file);
- if(file==='shop.js')body='const data='+JSON.stringify(catalog)+';\n'+body;
- assets[route]=[type+'; charset=utf-8',body];
+import path from 'node:path';
+
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://ilzqdajguzxjbfdzohkm.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_U42nks1lCYW2Q-UOj8mS1A_7yIVYmXU';
+const STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || 'product-images';
+const extMap = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' };
+
+fs.rmSync('site', { recursive: true, force: true });
+fs.mkdirSync('site/products', { recursive: true });
+fs.mkdirSync('site/vendor', { recursive: true });
+
+// Copy static frontend assets from public/
+for (const entry of fs.readdirSync('public', { withFileTypes: true })) {
+  if (entry.isDirectory()) continue;
+  fs.copyFileSync(path.join('public', entry.name), path.join('site', entry.name));
 }
-for(const file of ['chatbot.js','chatbot-core.js'])assets['/'+file]=['text/javascript; charset=utf-8',read('public/'+file)];
-assets['/chatbot.css']=['text/css; charset=utf-8',read('public/chatbot.css')];
-assets['/'][1]=assets['/'][1].replace('<body class="store">','<link rel="stylesheet" href="/chatbot.css"><body class="store">');
-for(let i=0;i<catalog.length;i++)assets['/products/'+i+'.image']=[read('public/products/'+i+'.type').trim(),fs.readFileSync('public/products/'+i+'.image').toString('base64'),'base64'];
-fs.mkdirSync('dist/server',{recursive:true});
-fs.writeFileSync('dist/server/index.js','const assets='+JSON.stringify(assets)+';\nconst catalog='+JSON.stringify(catalog)+';\n'+read('server.mjs'));
-fs.mkdirSync('site',{recursive:true});fs.writeFileSync('site/index.html','<!doctype html><title>Xarun Market</title>');
+
+// Copy bundled product images with proper extensions as fallback before Storage upload
+const catalog = JSON.parse(fs.readFileSync('public/catalog.json', 'utf8'));
+for (let i = 0; i < catalog.length; i++) {
+  const mime = fs.readFileSync(`public/products/${i}.type`, 'utf8').trim();
+  const ext = extMap[mime] || 'jpg';
+  fs.copyFileSync(`public/products/${i}.image`, `site/products/${i}.${ext}`);
+}
+
+// Copy pinned @supabase/supabase-js browser bundle (no external CDN dependency)
+const supabaseBundle = 'node_modules/@supabase/supabase-js/dist/umd/supabase.js';
+if (!fs.existsSync(supabaseBundle)) {
+  throw new Error('Missing @supabase/supabase-js browser bundle. Run npm install first.');
+}
+fs.copyFileSync(supabaseBundle, 'site/vendor/supabase.js');
+
+// Public runtime config (publishable key ONLY — never put a secret/service_role key here)
+const configJs = `window.XARUN_SUPABASE = ${JSON.stringify({
+  url: SUPABASE_URL,
+  publishableKey: SUPABASE_PUBLISHABLE_KEY,
+  storageBucket: STORAGE_BUCKET
+})};\n`;
+fs.writeFileSync('site/supabase-config.js', configJs);
+
+// Netlify headers for caching & privacy
+fs.writeFileSync('site/_headers', `/*
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+
+/products/*
+  Cache-Control: public, max-age=86400
+
+/vendor/*
+  Cache-Control: public, max-age=86400
+`);
+
+console.log(`Built static Supabase storefront in site/ (${catalog.length} products).`);
