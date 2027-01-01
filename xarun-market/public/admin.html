@@ -1,1 +1,33 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Store administration · Xarun Market</title><link rel="stylesheet" href="/style.css"></head><body class="desk"><aside><a class="brand" href="/">Xarun<span>Market</span></a><small>STORE MANAGEMENT</small><nav aria-label="Administration"><a href="/admin">Dashboard</a><a class="signed" href="#orderlist">Orders</a><a class="signed" href="#catalog">Products &amp; images</a></nav><a class="back" href="/">← View storefront</a></aside><div class="deskpage"><header><b>Store administration</b><a href="/">Storefront ↗</a></header><main><h1 id="heading">Store overview</h1><section class="console"><p id="message" role="status">Checking access…</p><section id="workspace"></section></section></main><footer>Xarun Market · Store administration <a href="/">Return to shop ↗</a></footer></div><script src="/vendor/supabase.js"></script><script src="/supabase-config.js"></script><script type="module" src="/admin.js"></script></body></html>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Store administration · Xarun Market</title>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/management.css">
+</head><body class="desk management">
+<aside><a class="brand" href="/admin">Xarun<span>Market</span></a>
+<small>STORE MANAGEMENT</small>
+<nav aria-label="Administration">
+<a href="#overview">Overview</a><a class="signed" href="#orderlist">Orders</a><a class="signed" href="#catalog">Products</a>
+</nav></aside>
+<div class="deskpage">
+<header><a href="/">View storefront ↗</a><button class="signed" id="lock">Sign out</button></header>
+<main><h1 id="heading">Store overview</h1>
+<p id="message" role="status">Checking access…</p>
+<section id="workspace"></section></main></div>
+<dialog id="editor" aria-labelledby="edit-title">
+<form id="new-product">
+<div class="sectiontitle"><h2 id="edit-title">Add product</h2><button type="button" id="dismiss" aria-label="Close">×</button></div>
+<label>Product name<input name="title" required maxlength="100" placeholder="e.g. Linen shirt"></label>
+<div class="fields">
+<label>Category<select name="category"><option>Fashion</option><option>Electronics</option><option>Food</option></select></label>
+<label>Price (USD)<input name="price" required type="number" min="0.01" step="0.01" max="99999.99" placeholder="15.00"></label>
+</div>
+<label>Description<textarea name="description" required maxlength="600" rows="3"></textarea></label>
+<label>Product photo<input name="photo" type="file" accept="image/png,image/jpeg,image/webp" required></label>
+<small>JPG, PNG or WebP · Up to 5 MB</small>
+<img id="preview" alt="Selected product" hidden>
+<p role="alert" id="problem"></p>
+<button id="publish" type="submit">Publish product</button>
+</form></dialog>
+<script src="/vendor/supabase.js"></script><script src="/supabase-config.js"></script>
+<script type="module" src="/admin.js"></script></body></html>

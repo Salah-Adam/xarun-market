@@ -44,6 +44,10 @@ export const moneyCents = cents => '$' + (Number(cents || 0) / 100).toFixed(2);
 export const usd = dollars => '$' + Number(dollars || 0).toFixed(2);
 
 export function storagePublicUrl(imagePath) {
+  // Original seed files vary in extension across offline and live catalogs.
+  // New uploads use unique numeric names and take precedence.
+  const seed = /^(\d|1[0-4])\.(?:png|jpg|webp)$/.exec(imagePath);
+  if (seed) return '/market-' + seed[1] + '.png';
   return `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${encodeURIComponent(imagePath)}`;
 }
 

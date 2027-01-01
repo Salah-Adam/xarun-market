@@ -1,0 +1,43 @@
+.management [hidden]{display:none!important}
+.management aside{position:sticky;top:0;height:100dvh}
+.management aside nav a:not([aria-current]){background:transparent;color:#dae5d9}
+.management aside nav a[aria-current],.management aside nav a:hover{background:#345748;color:white}
+.management header{align-items:center;justify-content:flex-end;gap:24px;font-size:14px;padding-block:16px}
+.management #lock,.sku button,.management #dismiss{background:white;color:#234738;border-color:#cbd6cf}
+.management header a{text-decoration:none}
+.management h1{font:650 clamp(28px,4vw,42px)/1.15 system-ui;letter-spacing:-.04em;margin:10px 0 25px}
+.management h2{margin:0;font-size:21px}
+.management .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
+.management .metrics article{background:white;min-width:0;padding:18px}
+.management .metrics article:first-child{background:#184833;color:#fff}
+.management .metrics article:first-child span{color:#d4edc7}
+.management .metrics strong{font-size:clamp(21px,2.3vw,30px);overflow-wrap:anywhere}
+.management .toolbar{margin:20px 0 12px}
+.management input,.management select,.management textarea{min-width:0;max-width:100%;background:white;color:inherit}
+.management .toolbar input{flex:1 1 210px}
+.management button{cursor:pointer;font-weight:550;padding-inline:16px}
+.management button:disabled{cursor:wait;opacity:.6}
+.management button:hover{filter:brightness(.94)}
+.management #message:empty{display:none}
+.management #message{background:#edf3df;border-radius:8px;padding:12px;position:sticky;top:4px;z-index:2}
+#product-list{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr))}
+#product-count,.sku small{color:#52685a;font-size:13px}
+.sku{display:flex;flex-direction:column;overflow:hidden;background:white;border:1px solid #dce4da;border-radius:15px}
+.sku img{width:100%;aspect-ratio:1.2;object-fit:contain;background:#f9f4ef}
+.sku div{padding:16px;flex:1;overflow-wrap:anywhere}
+.sku h3{font-size:17px;margin:4px 0 12px}
+.sku button{margin:0 16px 16px;font-size:14px}
+#editor{border:none;border-radius:18px;width:min(94vw,480px);padding:0;color:#18392e;max-height:92dvh}
+#editor::backdrop{background:#0e261e99}
+#new-product{margin:0;max-width:none;padding:24px}
+#new-product label{font-size:14px;font-weight:550}
+#new-product input,#new-product select,#new-product textarea{width:100%;font:400 16px system-ui;border:1px solid #afc1b6;border-radius:8px;padding:10px}
+#new-product input[type=file]{font-size:13px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fields label{min-width:0;margin:0}
+#preview{width:110px;height:90px;object-fit:contain;margin-top:10px}
+#problem{color:#a2311c}
+#publish{width:100%;min-height:48px}
+@media(max-width:960px){.management .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.management .metrics article{margin:0;padding:14px}}
+@media(max-width:780px){.management{display:block}.management aside{height:auto;position:static;padding:14px 5%;gap:12px}.management aside small{display:none}.management aside nav{display:flex;flex-wrap:wrap}.management aside nav a{padding:8px}.management header{padding-block:10px}.management main{padding-top:12px}.management .toolbar button{flex-grow:1}.management .console{padding:14px}}
+@media(max-width:515px){.sku{display:grid;grid-template-columns:34% 1fr}.sku img{height:100%;grid-row:span 2;aspect-ratio:auto}.sku div{padding:12px}.sku button{margin:0 12px 12px}.sku h3{margin-bottom:4px}.management .metrics strong{margin-top:6px}}

@@ -1,4 +1,4 @@
-import { supabase, esc, moneyCents, storagePublicUrl, localFallbackImage, isAdminUser, trackingCode } from './supabase-client.js';
+import { supabase, esc, moneyCents, storagePublicUrl, isAdminUser, trackingCode } from './supabase-client.js';
 
 const workspace = document.querySelector('#workspace');
 const message = document.querySelector('#message');
@@ -37,49 +37,132 @@ function renderOrders() {
   }).join('') || `<div class="empty"><h3>No orders to show</h3><p>${orders.length ? 'Try a different status or search.' : 'Customer purchases will appear here after checkout.'}</p></div>`;
 }
 
-function renderProducts() {
-  const container = document.querySelector('#product-list');
-  if (!container) return;
-  container.innerHTML = products.map(p => {
-    const fallback = esc(localFallbackImage(p.image_path));
-    return `<article class="orderrow" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-      <img src="${esc(storagePublicUrl(p.image_path))}" data-fallback="${fallback}" onerror="if(this.dataset.step!=='1'){this.dataset.step='1';this.src=this.dataset.fallback;}else{this.onerror=null;this.src='/placeholder.svg';}" alt="${esc(p.name)}" style="width:64px;height:64px;object-fit:contain;background:#fff;border:1px solid #d8ded5;border-radius:8px;padding:4px">
-      <div style="flex:1;min-width:180px">
-        <b>${esc(p.name)}</b> <small>(${esc(p.category)})</small><br>
-        <small>${moneyCents(p.price_cents)} · <code>${esc(p.image_path)}</code> · ${p.active ? 'Active' : 'Hidden'}</small>
-      </div>
-      <label style="margin:0;font-size:13px">Upload image
-        <input type="file" accept="image/png,image/jpeg,image/webp" data-upload-id="${p.id}" data-path="${esc(p.image_path)}" style="max-width:220px;font-size:12px">
-      </label>
-    </article>`;
-  }).join('');
+const $ = id => document.getElementById(id);
+const editor = $('editor');
+const form = $('new-product');
+const bucket = supabase.storage.from('product-images');
+let previewUrl;
+const norm = s => s.trim().replace(/\s+/g,' ').toLowerCase();
 
-  container.querySelectorAll('[data-upload-id]').forEach(input => {
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const ext = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' }[file.type] || 'jpg';
-      const id = Number(input.dataset.uploadId);
-      const path = `${id}.${ext}`;
-      message.textContent = `Uploading image for product #${id}…`;
+function renderProducts() {
+  const found = products.filter(p => norm(p.name+' '+p.category).includes(norm($('product-search').value)));
+  $('product-count').textContent = found.length + ' products';
+  $('product-list').innerHTML = found.map(p => `<article class="sku">
+    <img src="${esc(storagePublicUrl(p.image_path))}" alt="${esc(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='/placeholder.svg'">
+    <div><small>${esc(p.category)} · ${p.active?'Active':'Hidden'}</small><h3>${esc(p.name)}</h3><strong>${moneyCents(p.price_cents)}</strong></div>
+    <button data-photo="${p.id}">Change photo</button>
+    <input type="file" id="file-${p.id}" hidden accept="image/png,image/jpeg,image/webp">
+  </article>`).join('') || '<p>No matching products.</p>';
+  document.querySelectorAll('[data-photo]').forEach(btn => {
+    const id = Number(btn.dataset.photo);
+    const picker = $('file-'+id);
+    btn.onclick = () => picker.click();
+    picker.onchange = async () => {
+      if (!picker.files[0]) return;
+      btn.disabled = true;
+      btn.textContent = 'Uploading…';
       try {
-        const { error: uploadError } = await supabase.storage
-          .from('product-images')
-          .upload(path, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
-        if (uploadError) throw uploadError;
-        const { error: updateError } = await supabase
-          .from('products')
-          .update({ image_path: path })
-          .eq('id', id);
-        if (updateError) throw updateError;
-        message.textContent = `Updated image for product #${id} in Supabase Storage.`;
-        await dashboard();
+        const path = await upload(picker.files[0]);
+        const {error} = await supabase.from('products').update({image_path:path}).eq('id',id).select('id').single();
+        if (error) throw error;
+        products.find(p => p.id === id).image_path = path;
+        renderProducts();
+        message.textContent = 'Photo updated.';
       } catch (err) {
-        message.textContent = err.message || 'Image upload failed.';
+        message.textContent = err.message;
+        btn.disabled = false;
+        btn.textContent = 'Change photo';
+        picker.value = '';
       }
     };
   });
 }
+
+function checkFile(file) {
+  const ext = {'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file?.type];
+  if (!ext || !file.size || file.size > 5242880) throw Error('Choose a JPG, PNG or WebP up to 5 MB.');
+  return ext;
+}
+
+async function upload(file) {
+  const ext = checkFile(file);
+  const path = Date.now() + String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0') + '.' + ext;
+  const {error} = await bucket.upload(path,file,{contentType:file.type,upsert:false});
+  if (error) throw error;
+  return path;
+}
+
+$('dismiss').onclick = () => editor.close();
+editor.oncancel = e => { if ($('publish').disabled) e.preventDefault(); };
+editor.onclose = () => {
+  form.reset();
+  $('problem').textContent = '';
+  $('preview').hidden = true;
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+};
+form.elements.photo.onchange = async e => {
+  const img = $('preview');
+  img.hidden = true;
+  $('problem').textContent = '';
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    checkFile(file);
+    img.src = previewUrl = URL.createObjectURL(file);
+    await img.decode();
+    img.hidden = false;
+  } catch (err) {
+    e.target.value = '';
+    $('problem').textContent = err.message;
+  }
+};
+form.onsubmit = async e => {
+  e.preventDefault();
+  const btn = $('publish');
+  if (btn.disabled) return;
+  const data = new FormData(form);
+  const name = data.get('title').trim();
+  const desc = data.get('description').trim();
+  btn.disabled = $('dismiss').disabled = true;
+  btn.textContent = 'Publishing…';
+  try {
+    if (!name || !desc) throw Error('Enter a product name and description.');
+    if (products.some(p => norm(p.name) === norm(name))) throw Error('A product with this name already exists.');
+    await $('preview').decode();
+    const path = await upload(data.get('photo'));
+    const {error} = await supabase.rpc('add_market_product',{
+      p_name:name,p_category:data.get('category'),p_price_cents:Math.round(Number(data.get('price'))*100),
+      p_description:desc,p_image_path:path
+    });
+    if (error) throw error;
+    editor.close();
+    message.textContent = name + ' published.';
+    location.hash = 'catalog';
+    await dashboard();
+  } catch (err) {
+    if (editor.open) $('problem').textContent = err.message;
+    else message.textContent = 'Published. Refresh to reload the catalog.';
+  } finally {
+    btn.disabled = $('dismiss').disabled = false;
+    btn.textContent = 'Publish product';
+  }
+};
+
+function showTab() {
+  const tab = ['#orderlist','#catalog'].includes(location.hash) ? location.hash : '#overview';
+  $('heading').textContent = {'#overview':'Store overview','#orderlist':'Orders','#catalog':'Products'}[tab];
+  document.querySelectorAll('aside nav a').forEach(a => {
+    if (a.hash === tab) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  });
+  $('summary').hidden = tab !== '#overview';
+  $('orders-panel').hidden = tab === '#catalog';
+  $('catalog-panel').hidden = tab !== '#catalog';
+  $('orders-label').textContent = tab === '#overview' ? 'Orders' : 'All orders';
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange', () => { if ($('summary')) showTab(); });
 
 async function dashboard() {
   const [ordersRes, productsRes] = await Promise.all([
@@ -101,19 +184,22 @@ async function dashboard() {
   ];
 
   workspace.innerHTML = `
-    <section class="metrics">${metrics.map(([label, value]) => `<article><span>${label}</span><strong>${value}</strong></article>`).join('')}</section>
-    <div class="sectiontitle"><h2 id="orderlist">Orders</h2><span id="count"></span></div>
+    <section id="summary" class="metrics">${metrics.map(([label, value]) => `<article><span>${label}</span><strong>${value}</strong></article>`).join('')}</section>
+    <section id="orders-panel" class="console"><div class="sectiontitle"><h2 id="orders-label">Orders</h2><span id="count"></span></div>
     <div class="toolbar">
       <input id="find" aria-label="Search orders" placeholder="Search customer, city or order number">
       <button id="refresh">Refresh</button>
-      <button id="lock">Sign out</button>
+
     </div>
     <div class="statusfilters" role="group" aria-label="Filter by order status">
       ${['All', ...statuses].map(s => `<button data-status="${s}" aria-pressed="${s === selectedStatus}">${s}</button>`).join('')}
     </div>
     <section id="list"></section>
-    <div class="sectiontitle" style="margin-top:34px"><h2 id="catalog">Products &amp; images</h2><span>Supabase Storage</span></div>
-    <section id="product-list"></section>
+    </section>
+    <section id="catalog-panel" hidden>
+      <div class="toolbar"><input type="search" id="product-search" aria-label="Search products" placeholder="Search products or categories"><button id="add">+ Add product</button></div>
+      <p id="product-count"></p><section id="product-list"></section>
+    </section>
   `;
 
   const search = document.querySelector('#find');
@@ -149,10 +235,14 @@ async function dashboard() {
     try { message.textContent = ''; await dashboard(); } catch (err) { message.textContent = err.message; }
   };
   document.querySelector('#lock').onclick = async () => {
-    await supabase.auth.signOut();
+    const {error} = await supabase.auth.signOut();
+    if (error) { message.textContent = error.message; return; }
     location.replace('/account');
   };
 
+  $('add').onclick = () => editor.showModal();
+  $('product-search').oninput = renderProducts;
+  showTab();
   renderOrders();
   renderProducts();
 }
