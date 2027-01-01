@@ -61,15 +61,18 @@ function render() {
   if (sort) ids.sort((a, b) => (products[a].price_cents - products[b].price_cents) * (sort === 1 ? 1 : -1));
   el('products').innerHTML = ids.map(card).join('') || 'No matching products.';
   el('filters').innerHTML = ['All', ...groups]
-    .map(g => `<button class="${group === g ? 'active' : ''}" data-filter="${g}">${g}</button>`)
+    .map(g => `<button class="${group === g ? 'active' : ''}" data-filter="${g}" aria-pressed="${group === g}">${g}</button>`)
     .join(' ');
   el('filters').querySelectorAll('button').forEach(b => { b.onclick = () => { group = b.dataset.filter; render(); }; });
   const count = Object.entries(cart).reduce((sum, [i, n]) => sum + (products[i] ? n : 0), 0);
-  el('bag').textContent = `Cart (${count})`;
+  el('cart-count').textContent = count;
+  el('bag').setAttribute('aria-label', `Cart (${count})`);
   syncGlobals();
 }
 
-function show(html) {
+function show(html, orders = false) {
+  el('track').hidden = !orders;
+  el('profile-menu').open = false;
   el('panel').innerHTML = html;
   if (!el('modal').open) el('modal').showModal();
   el('modal').scrollTop = 0;
@@ -217,14 +220,14 @@ async function checkout() {
 }
 
 async function openMyOrders() {
-  show('<h2>My orders</h2><p id="orders-loading" role="status">Loading orders…</p>');
+  show('<h2>My orders</h2><p id="orders-loading" role="status">Loading orders…</p>', true);
   const pending = el('orders-loading');
   const current = () => el('modal').open && el('orders-loading') === pending;
   try {
     const user = await getSessionUser();
     if (!current()) return;
     if (!user) {
-      show('<h2>My orders</h2><p>Sign in to see your orders and delivery updates.</p><a class="primary" href="/account#history">Sign in</a>');
+      show('<h2>My orders</h2><p>Sign in to see your orders and delivery updates.</p><a class="primary" href="/account#history">Sign in</a>', true);
       return;
     }
     const {data, error} = await supabase.from('orders')
@@ -235,7 +238,7 @@ async function openMyOrders() {
     if (!current() || (await getSessionUser())?.id !== user.id) throw Error('Account changed');
     if (!current()) return;
     if (!data?.length) {
-      show('<h2>My orders</h2><p>No orders yet. Your purchases will appear here after checkout.</p><button class="buy" id="browse-products">Shop products</button>');
+      show('<h2>My orders</h2><p>No orders yet. Your purchases will appear here after checkout.</p><button class="buy" id="browse-products">Shop products</button>', true);
       el('browse-products').onclick = () => { el('modal').close(); location.hash = 'shop'; };
       return;
     }
@@ -247,11 +250,11 @@ async function openMyOrders() {
         <p>${items.map(item => esc(item.name) + ' × ' + esc(item.qty)).join(', ')}</p>
         <div><span><b>${esc(trackingCode(order.id))}</b> <button type="button" data-copy>Copy</button></span><strong>${moneyCents(order.total_cents)}</strong></div>
       </article>`;
-    }).join('')}<p><a href="/account#history">View full order history →</a></p>`);
+    }).join('')}<p><a href="/account#history">View full order history →</a></p>`, true);
     enableCopy(el('panel'));
   } catch {
     if (!current()) return;
-    show('<h2>My orders</h2><p>Could not load your orders.</p><button id="retry-orders">Try again</button>');
+    show('<h2>My orders</h2><p>Could not load your orders.</p><button id="retry-orders">Try again</button>', true);
     el('retry-orders').onclick = openMyOrders;
   }
 }
@@ -328,17 +331,65 @@ async function loadProducts() {
 el('my-orders').onclick = openMyOrders;
 el('bag').onclick = basket;
 el('modal-close').onclick = () => el('modal').close();
-el('search').oninput = el('sort').onchange = render;
+el('sort').onchange = render;
+function revealCatalog() {
+  const heading = el('shop');
+  const top = heading.getBoundingClientRect().top;
+  if (top > 160 || top < 60) heading.scrollIntoView({behavior:'instant'});
+}
+el('search').oninput = () => {
+  group = 'All';
+  render();
+  revealCatalog();
+};
+el('market-search').onsubmit = event => {
+  event.preventDefault();
+  render();
+  el('search').blur();
+  el('shop').scrollIntoView();
+};
 el('track').onclick = openTrack;
-const trackLink = document.createElement('button');
-trackLink.type = 'button';
-trackLink.textContent = 'Track order';
-trackLink.onclick = openTrack;
-el('my-orders').before(trackLink);
 if (location.hash === '#track') openTrack();
-el('saved').onclick = el('foot-saved').onclick = () => show('<h2>Saved products</h2>' + (favorites().filter(i => products[i]).length ? favorites().filter(i => products[i]).map(tile).join('') : 'Save a product to find it here.'));
+el('saved').onclick = () => show('<h2>Saved products</h2>' + (favorites().filter(i => products[i]).length ? favorites().filter(i => products[i]).map(tile).join('') : 'Save a product to find it here.'));
 document.querySelectorAll('[data-dept]').forEach(a => a.onclick = () => browse(a.dataset.dept));
 document.body.classList.toggle('dark', read('dark', false));
-el('theme').onclick = () => save('dark', document.body.classList.toggle('dark'));
+const profile = el('profile-menu');
+document.addEventListener('click', e => {
+  if (!profile.contains(e.target)) profile.open = false;
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && profile.open) {
+    profile.open = false;
+    profile.querySelector('summary').focus();
+  }
+});
+profile.addEventListener('focusout', e => {
+  if (e.relatedTarget && !profile.contains(e.relatedTarget)) profile.open = false;
+});
+supabase.auth.onAuthStateChange((event, session) => {
+  el('profile-link').textContent = session?.user ? 'My profile' : 'Sign in';
+  el('logout').hidden = !session?.user;
+});
+el('logout').onclick = async () => {
+  el('logout').disabled = true;
+  try {
+    const {error} = await supabase.auth.signOut({scope:'local'});
+    if (error) throw error;
+    location.replace('/');
+  } catch {
+    show('<h2>Sign out failed</h2><p>Please try again.</p>');
+  } finally {
+    el('logout').disabled = false;
+  }
+};
+el('settings').onclick = () => {
+  show('<h2>Settings</h2><label class="theme-toggle">Dark mode<input id="theme" type="checkbox" role="switch"></label><p>Applies to the storefront on this device.</p>');
+  const theme = el('theme');
+  theme.checked = document.body.classList.contains('dark');
+  theme.onchange = () => {
+    document.body.classList.toggle('dark', theme.checked);
+    save('dark', theme.checked);
+  };
+};
 
 loadProducts();
