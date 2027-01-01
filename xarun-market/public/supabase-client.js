@@ -8,6 +8,26 @@ const cfg = window.XARUN_SUPABASE || {
 
 export const SUPABASE_URL = cfg.url;
 export const STORAGE_BUCKET = cfg.storageBucket || 'product-images';
+
+export function trackingCode(id) {
+  return String(id).replace(/^XM-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-([0-9A-F]{4})([0-9A-F]{4})([0-9A-F]{4})$/, 'XM-$1-$2-$3');
+}
+
+export function enableCopy(panel) {
+  panel.querySelectorAll('[data-copy]').forEach(button => {
+    button.onclick = async () => {
+      const code = button.previousElementSibling;
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = 'Copied!';
+      } catch {
+        const selection = window.getSelection();
+        selection.selectAllChildren(code);
+        button.textContent = 'Selected – copy manually';
+      }
+    };
+  });
+}
 export const supabase = window.supabase.createClient(cfg.url, cfg.publishableKey, {
   auth: {
     persistSession: true,

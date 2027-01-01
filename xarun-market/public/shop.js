@@ -1,4 +1,4 @@
-import { supabase, esc, usd, moneyCents, storagePublicUrl, localFallbackImage, getSessionUser } from './supabase-client.js';
+import { supabase, esc, usd, moneyCents, storagePublicUrl, localFallbackImage, getSessionUser, trackingCode, enableCopy } from './supabase-client.js';
 
 const groups = ['Fashion', 'Electronics', 'Food'];
 const FALLBACK_EXTS = ['png', 'webp', 'webp', 'webp', 'jpg', 'jpg', 'webp', 'webp', 'jpg', 'webp', 'jpg', 'jpg', 'jpg', 'png', 'jpg'];
@@ -118,14 +118,20 @@ async function checkout() {
       ${['Name', 'Phone', 'City', 'Address'].map(k => `<label>${k}<input required maxlength="240" ${k === 'Phone' ? 'type="tel"' : ''}></label>`).join('')}
       <label>Payment method<select>${['EVC Plus', 'Zaad', 'eDahab', 'Cash on delivery'].map(k => `<option>${k}</option>`).join('')}</select></label>
       <p>Demo checkout. Your delivery details are visible to the store admin. No payment is collected.</p>
-      <button class="buy">Place order · ${moneyCents(totalCents())}</button>
-      <p role="status" id="error"></p>
+      <div class="checkout-footer">
+        <p role="status" id="error"></p>
+        <button type="submit" class="buy">Place order · ${moneyCents(totalCents())}</button>
+      </div>
     </form>`);
 
   el('order').onsubmit = async e => {
     e.preventDefault();
     const form = e.target;
     const button = form.querySelector('button');
+    if (button.disabled) return;
+    const label = button.textContent;
+    button.textContent = 'Placing order…';
+    form.querySelector('#error').textContent = '';
     button.disabled = true;
     const items = entries.map(([i, n]) => [products[i].id, n]);
     const customer = [...form.querySelectorAll('input')].map(f => f.value.trim());
@@ -147,9 +153,17 @@ async function checkout() {
       cart = {};
       save('cart', cart);
       render();
-      show(`<h2>Order confirmed</h2><p>Use this number to track your order:</p><b>${esc(data?.id || id)}</b><p><a href="/account">View my orders →</a></p>`);
+      const code = trackingCode(data?.id || id);
+      show(`<h2>Order confirmed</h2><p>Tracking number</p><div class="tracking-line"><b>${esc(code)}</b><button type="button" data-copy>Copy</button></div><p>Find this number again in My account → My orders.</p><button type="button" class="buy" id="track-now">Track order</button> <a href="/account">View my orders</a>`);
+      enableCopy(el('panel'));
+      el('track-now').onclick = () => {
+        openTrack();
+        el('number').value = code;
+        el('lookup').requestSubmit();
+      };
     } catch (err) {
-      el('error').textContent = err.message || 'Unable to place order. Please try again.';
+      form.querySelector('#error').textContent = err.message || 'Unable to place order. Please try again.';
+      button.textContent = label;
       button.disabled = false;
     }
   };
@@ -157,19 +171,26 @@ async function checkout() {
 
 function openTrack() {
   show(`<h2>Track your order</h2>
-    <form id="lookup"><label>Order number<input required id="number" placeholder="XM-…"></label><button>Find order</button></form>
+    <form id="lookup"><label>Tracking number<input required id="number" spellcheck="false" autocomplete="off" placeholder="XM-56EC-98BD-9AA7"></label><button class="buy" type="submit">Find order</button></form>
     <p id="status" role="status"></p>`);
+  el('number').focus();
   el('lookup').onsubmit = async e => {
     e.preventDefault();
-    const id = el('number').value.trim().toUpperCase();
+    const id = el('number').value.replace(/\s/g, '').toUpperCase();
+    const status = el('status');
+    status.textContent = 'Checking your order…';
+    const submit = e.target.querySelector('button');
+    submit.disabled = true;
     try {
       const { data, error } = await supabase.rpc('track_order', { p_id: id });
       if (error) throw error;
-      el('status').textContent = data
+      status.textContent = data
         ? `${data.status} · ${moneyCents(data.total_cents)} · ${data.method}`
         : 'Order not found.';
     } catch {
-      el('status').textContent = 'Tracking is unavailable. Please try again.';
+      status.textContent = 'Tracking is unavailable. Please try again.';
+    } finally {
+      submit.disabled = false;
     }
   };
 }
@@ -221,6 +242,12 @@ el('bag').onclick = basket;
 el('modal-close').onclick = () => el('modal').close();
 el('search').oninput = el('sort').onchange = render;
 el('track').onclick = openTrack;
+const trackLink = document.createElement('button');
+trackLink.type = 'button';
+trackLink.textContent = 'Track order';
+trackLink.onclick = openTrack;
+el('bag').before(trackLink);
+if (location.hash === '#track') openTrack();
 el('saved').onclick = el('foot-saved').onclick = () => show('<h2>Saved products</h2>' + (favorites().filter(i => products[i]).length ? favorites().filter(i => products[i]).map(tile).join('') : 'Save a product to find it here.'));
 document.querySelectorAll('[data-dept]').forEach(a => a.onclick = () => browse(a.dataset.dept));
 document.body.classList.toggle('dark', read('dark', false));

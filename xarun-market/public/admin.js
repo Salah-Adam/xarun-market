@@ -1,4 +1,4 @@
-import { supabase, esc, moneyCents, storagePublicUrl, localFallbackImage, isAdminUser } from './supabase-client.js';
+import { supabase, esc, moneyCents, storagePublicUrl, localFallbackImage, isAdminUser, trackingCode } from './supabase-client.js';
 
 const workspace = document.querySelector('#workspace');
 const message = document.querySelector('#message');
@@ -12,7 +12,7 @@ let selectedStatus = 'All';
 function renderOrders() {
   const matching = orders.filter(order =>
     (selectedStatus === 'All' || order.status === selectedStatus) &&
-    `${order.id} ${order.customer_name} ${order.customer_city} ${order.customer_phone}`.toLowerCase().includes(query.toLowerCase())
+    `${order.id} ${trackingCode(order.id)} ${order.customer_name} ${order.customer_city} ${order.customer_phone}`.toLowerCase().includes(query.toLowerCase())
   );
   document.querySelector('#count').textContent = `${matching.length} orders`;
   document.querySelector('#list').innerHTML = matching.map(order => {
@@ -26,7 +26,7 @@ function renderOrders() {
       </div>
       <details>
         <summary>View order details</summary>
-        <p class="orderid">${esc(order.id)}</p>
+        <p class="orderid" title="${esc(order.id)}">${esc(trackingCode(order.id))}</p>
         <div class="detailgrid">
           <section><h3>Delivery</h3><p>${esc(order.customer_phone)}</p><p>${esc(order.customer_address)}, ${esc(order.customer_city)}</p></section>
           <section><h3>Items</h3><ul>${items.map(item => `<li>${esc(item.name)} × ${item.qty} · ${moneyCents(item.qty * item.price_cents)}</li>`).join('')}</ul><p>${esc(order.method)} · Simulated payment</p></section>

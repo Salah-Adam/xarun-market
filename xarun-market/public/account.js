@@ -1,8 +1,9 @@
-import { supabase, esc, moneyCents, isAdminUser } from './supabase-client.js';
+import { supabase, esc, moneyCents, isAdminUser, trackingCode, enableCopy } from './supabase-client.js';
 
 const historyPanel = document.querySelector('#history');
 const feedback = document.querySelector('#feedback');
 const signoutLink = document.querySelector('#signout');
+const intro = feedback.previousElementSibling;
 
 let recoveryMode = false;
 
@@ -30,12 +31,13 @@ async function loadHistory() {
     signoutLink.hidden = false;
     feedback.textContent = `Signed in as ${session.user.email}`;
     const stages = ['Received', 'Packing', 'Shipped', 'Delivered'];
-    historyPanel.innerHTML = '<button id="reload">Refresh status</button>' +
+    intro.hidden = true;
+    historyPanel.innerHTML = (orders?.length ? '<div class="orders-heading"><h2>My orders</h2><a href="/#track">Track order</a><button id="reload">Refresh status</button></div>' : '') +
       (orders || []).map(order => {
         const items = Array.isArray(order.items) ? order.items : [];
         const created = new Date(order.created_at).toISOString().replace('T', ' ').slice(0, 16);
         return `<article class="ordercard">
-          <div class="orderheading"><b>${esc(order.id)}</b><span class="badge ${esc(order.status)}">${esc(order.status)}</span></div>
+          <div class="orderheading"><div><b>${esc(trackingCode(order.id))}</b> <button type="button" data-copy>Copy</button></div><span class="badge ${esc(order.status)}">${esc(order.status)}</span></div>
           <small>${esc(created)} UTC</small>
           <ol class="progress">${order.status === 'Cancelled'
             ? '<li>Order cancelled</li>'
@@ -45,7 +47,9 @@ async function loadHistory() {
         </article>`;
       }).join('') +
       ((orders || []).length ? '' : '<section class="console"><h2>Your next find is waiting</h2><p>Your purchases will appear here after checkout.</p><a class="primary" href="/">Explore the market →</a></section>');
-    document.querySelector('#reload').onclick = loadHistory;
+    enableCopy(historyPanel);
+    const reload = document.querySelector('#reload');
+    if (reload) reload.onclick = () => { reload.disabled = true; loadHistory(); };
   } catch (error) {
     feedback.textContent = error.message || 'Your order history is unavailable. Please try again.';
     historyPanel.innerHTML = '<button id="retry">Try again</button>';
@@ -54,6 +58,7 @@ async function loadHistory() {
 }
 
 function renderAuth(mode = 'login') {
+  intro.hidden = mode !== 'login';
   signoutLink.hidden = true;
   const needsEmail = mode !== 'reset';
   const needsPassword = ['login', 'signup', 'reset'].includes(mode);
@@ -73,7 +78,7 @@ function renderAuth(mode = 'login') {
   };
   const hints = {
     login: 'Enter your email and password to continue.',
-    signup: 'Enter your email and choose a password (at least 12 characters). We will send a confirmation link.',
+    signup: 'Enter your email and choose a password of at least 12 characters.',
     resend: 'Enter your email to receive a new confirmation link.',
     forgot: 'Enter your email to receive a password reset link.',
     reset: 'Choose a new password of at least 12 characters for Xarun Market.'
@@ -85,7 +90,7 @@ function renderAuth(mode = 'login') {
     <form id="customer-login">
       ${needsEmail ? '<label>Email address<input type="email" name="email" required autocomplete="username" placeholder="you@gmail.com"></label>' : ''}
       ${needsPassword ? `<label>Password<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></label>` : ''}
-      <button>${labels[mode]}</button>
+      <button type="submit">${labels[mode]}</button>
     </form>
     <div class="authlinks">
       <button type="button" data-mode="login">Sign in</button>
@@ -96,6 +101,10 @@ function renderAuth(mode = 'login') {
   </section>`;
 
   historyPanel.querySelectorAll('[data-mode]').forEach(btn => {
+    if (btn.dataset.mode === mode) {
+      btn.remove();
+      return;
+    }
     btn.onclick = () => { feedback.textContent = ''; recoveryMode = false; renderAuth(btn.dataset.mode); };
   });
 
@@ -104,7 +113,7 @@ function renderAuth(mode = 'login') {
     const form = event.target;
     const button = form.querySelector('button');
     button.disabled = true;
-    feedback.textContent = '';
+    feedback.textContent = mode === 'signup' ? 'Creating your account…' : '';
     const email = form.elements.email?.value.trim().toLowerCase();
     const password = form.elements.password?.value;
     const redirectTo = location.origin + '/account';
