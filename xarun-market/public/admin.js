@@ -50,9 +50,13 @@ function renderProducts() {
   $('product-list').innerHTML = found.map(p => `<article class="sku">
     <img src="${esc(storagePublicUrl(p.image_path))}" alt="${esc(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='/placeholder.svg'">
     <div><small>${esc(p.category)} · ${p.active?'Active':'Hidden'}</small><h3>${esc(p.name)}</h3><strong>${moneyCents(p.price_cents)}</strong></div>
-    <button data-photo="${p.id}">Change photo</button>
+    <section class="sku-actions"><button data-price="${p.id}">Edit price</button>
+    <button data-photo="${p.id}">Change photo</button></section>
     <input type="file" id="file-${p.id}" hidden accept="image/png,image/jpeg,image/webp">
   </article>`).join('') || '<p>No matching products.</p>';
+  document.querySelectorAll('[data-price]').forEach(btn => {
+    btn.onclick = () => editPrice(products.find(p => p.id === Number(btn.dataset.price)));
+  });
   document.querySelectorAll('[data-photo]').forEach(btn => {
     const id = Number(btn.dataset.photo);
     const picker = $('file-'+id);
@@ -76,6 +80,45 @@ function renderProducts() {
       }
     };
   });
+}
+
+function editPrice(product) {
+  const dialog = $('price-editor');
+  const input = $('price-input');
+  const save = $('price-save');
+  const cancel = $('price-cancel');
+  const original = product.price_cents;
+  $('price-product').textContent = product.name + ' · ' + moneyCents(original);
+  $('price-error').textContent = '';
+  input.value = (original / 100).toFixed(2);
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = e => { if (save.disabled) e.preventDefault(); };
+  $('price-form').onsubmit = async e => {
+    e.preventDefault();
+    if (save.disabled || !input.reportValidity()) return;
+    const cents = Math.round(input.valueAsNumber * 100);
+    if (cents === original) { dialog.close(); return; }
+    save.disabled = cancel.disabled = input.disabled = true;
+    save.textContent = 'Saving…';
+    try {
+      const {data,error} = await supabase.from('products')
+        .update({price_cents:cents}).eq('id',product.id).eq('price_cents',original)
+        .select('price_cents').maybeSingle();
+      if (error) throw error;
+      if (!data) throw Error('Price changed elsewhere. Reload this page before trying again.');
+      product.price_cents = data.price_cents;
+      dialog.close();
+      renderProducts();
+      message.textContent = product.name + ' updated from ' + moneyCents(original) + ' to ' + moneyCents(data.price_cents) + '.';
+    } catch (err) {
+      $('price-error').textContent = err.message || 'Unable to save the price.';
+    } finally {
+      save.disabled = cancel.disabled = input.disabled = false;
+      save.textContent = 'Save price';
+    }
+  };
+  dialog.showModal();
+  input.select();
 }
 
 function checkFile(file) {

@@ -38,6 +38,17 @@
 #preview{width:110px;height:90px;object-fit:contain;margin-top:10px}
 #problem{color:#a2311c}
 #publish{width:100%;min-height:48px}
+.sku-actions,.price-actions{display:flex;gap:8px;flex-wrap:wrap}
+.sku-actions{padding:0 12px 14px}
+.management .sku-actions button{margin:0;padding:9px 6px;flex:auto;font-size:13px}
+.management .sku-actions [data-price]{color:white;background:#184833}
+#price-editor{border:0;border-radius:16px;width:min(94vw,410px);padding:0;color:#18392e}
+#price-editor::backdrop{background:#0e261e99}
+#price-form{margin:0;padding:24px;overflow-wrap:anywhere}
+#price-input{width:100%;font-size:20px}
+#price-error{color:#a2311c}
+.price-actions{justify-content:flex-end}
+#price-cancel{background:white;color:#184833}
 @media(max-width:960px){.management .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.management .metrics article{margin:0;padding:14px}}
 @media(max-width:780px){.management{display:block}.management aside{height:auto;position:static;padding:14px 5%;gap:12px}.management aside small{display:none}.management aside nav{display:flex;flex-wrap:wrap}.management aside nav a{padding:8px}.management header{padding-block:10px}.management main{padding-top:12px}.management .toolbar button{flex-grow:1}.management .console{padding:14px}}
 @media(max-width:515px){.sku{display:grid;grid-template-columns:34% 1fr}.sku img{height:100%;grid-row:span 2;aspect-ratio:auto}.sku div{padding:12px}.sku button{margin:0 12px 12px}.sku h3{margin-bottom:4px}.management .metrics strong{margin-top:6px}}

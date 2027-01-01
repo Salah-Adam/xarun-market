@@ -14,6 +14,15 @@
 <main><h1 id="heading">Store overview</h1>
 <p id="message" role="status">Checking access…</p>
 <section id="workspace"></section></main></div>
+<dialog id="price-editor" aria-labelledby="price-title">
+<form id="price-form">
+<h2 id="price-title">Edit price</h2>
+<p id="price-product"></p>
+<label>New price (USD)<input id="price-input" required type="number" min="0.01" step="0.01" max="99999.99" inputmode="decimal" autofocus></label>
+<small>Existing orders keep their original price.</small>
+<p role="alert" id="price-error"></p>
+<div class="price-actions"><button type="button" id="price-cancel">Cancel</button><button id="price-save" type="submit">Save price</button></div>
+</form></dialog>
 <dialog id="editor" aria-labelledby="edit-title">
 <form id="new-product">
 <div class="sectiontitle"><h2 id="edit-title">Add product</h2><button type="button" id="dismiss" aria-label="Close">×</button></div>
