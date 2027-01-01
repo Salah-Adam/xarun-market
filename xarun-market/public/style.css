@@ -17,3 +17,14 @@
 #order .buy:disabled,#lookup .buy:disabled{opacity:.65;cursor:wait}
 #order #error:empty{display:none}
 #order #error{margin:0 0 10px}
+.store .utility{align-items:center;flex-wrap:wrap}
+.store .utility #my-orders{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:650;border:1px solid #829b8c;border-radius:24px;padding:10px 14px;white-space:nowrap}
+#my-orders:hover{background:#dfecca;color:#173c2f}
+.quick-order{padding:16px 0;border-bottom:1px solid #829b8c66;overflow-wrap:anywhere}
+.quick-order>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.quick-order p{margin:10px 0;font-weight:550}
+.quick-order b{user-select:all;font:600 14px monospace}
+.quick-order button{font-size:13px;padding:6px 9px}
+@media(max-width:1100px){.store header nav{order:3;flex-basis:100%;justify-content:space-between}}
+@media(max-width:640px){.store .utility{display:grid;grid-template-columns:repeat(3,auto);width:100%;justify-content:space-between;gap:6px}.store .utility>*{justify-self:center}.store .utility #my-orders{padding:9px 10px}.store .utility #bag{min-width:78px}}
+@media(max-width:355px){.store .utility{grid-template-columns:repeat(2,auto)}}

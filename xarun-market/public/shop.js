@@ -201,7 +201,7 @@ async function checkout() {
       save('cart', cart);
       render();
       const code = trackingCode(data?.id || id);
-      show(`<h2>Order confirmed</h2><p>Tracking number</p><div class="tracking-line"><b>${esc(code)}</b><button type="button" data-copy>Copy</button></div><p>Find this number again in My account → My orders.</p><button type="button" class="buy" id="track-now">Track order</button> <a href="/account">View my orders</a>`);
+      show(`<h2>Order confirmed</h2><p>Tracking number</p><div class="tracking-line"><b>${esc(code)}</b><button type="button" data-copy>Copy</button></div><p>Find this number again in My orders next to Cart.</p><button type="button" class="buy" id="track-now">Track order</button> <a href="/account">View my orders</a>`);
       enableCopy(el('panel'));
       el('track-now').onclick = () => {
         openTrack();
@@ -213,6 +213,46 @@ async function checkout() {
       button.textContent = label;
       controls.forEach(control => control.disabled = false);
     }
+  }
+}
+
+async function openMyOrders() {
+  show('<h2>My orders</h2><p id="orders-loading" role="status">Loading orders…</p>');
+  const pending = el('orders-loading');
+  const current = () => el('modal').open && el('orders-loading') === pending;
+  try {
+    const user = await getSessionUser();
+    if (!current()) return;
+    if (!user) {
+      show('<h2>My orders</h2><p>Sign in to see your orders and delivery updates.</p><a class="primary" href="/account#history">Sign in</a>');
+      return;
+    }
+    const {data, error} = await supabase.from('orders')
+      .select('id, created_at, items, total_cents, status')
+      .eq('user_id', user.id)
+      .order('created_at', {ascending:false}).order('id', {ascending:false}).limit(5);
+    if (error) throw error;
+    if (!current() || (await getSessionUser())?.id !== user.id) throw Error('Account changed');
+    if (!current()) return;
+    if (!data?.length) {
+      show('<h2>My orders</h2><p>No orders yet. Your purchases will appear here after checkout.</p><button class="buy" id="browse-products">Shop products</button>');
+      el('browse-products').onclick = () => { el('modal').close(); location.hash = 'shop'; };
+      return;
+    }
+    show(`<h2>My orders</h2>${data.map(order => {
+      const date = new Date(order.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+      const items = Array.isArray(order.items) ? order.items : [];
+      return `<article class="quick-order">
+        <div><small>${esc(date)}</small><span class="badge ${esc(order.status)}">${esc(order.status)}</span></div>
+        <p>${items.map(item => esc(item.name) + ' × ' + esc(item.qty)).join(', ')}</p>
+        <div><span><b>${esc(trackingCode(order.id))}</b> <button type="button" data-copy>Copy</button></span><strong>${moneyCents(order.total_cents)}</strong></div>
+      </article>`;
+    }).join('')}<p><a href="/account#history">View full order history →</a></p>`);
+    enableCopy(el('panel'));
+  } catch {
+    if (!current()) return;
+    show('<h2>My orders</h2><p>Could not load your orders.</p><button id="retry-orders">Try again</button>');
+    el('retry-orders').onclick = openMyOrders;
   }
 }
 
@@ -285,6 +325,7 @@ async function loadProducts() {
   }
 }
 
+el('my-orders').onclick = openMyOrders;
 el('bag').onclick = basket;
 el('modal-close').onclick = () => el('modal').close();
 el('search').oninput = el('sort').onchange = render;
@@ -293,7 +334,7 @@ const trackLink = document.createElement('button');
 trackLink.type = 'button';
 trackLink.textContent = 'Track order';
 trackLink.onclick = openTrack;
-el('bag').before(trackLink);
+el('my-orders').before(trackLink);
 if (location.hash === '#track') openTrack();
 el('saved').onclick = el('foot-saved').onclick = () => show('<h2>Saved products</h2>' + (favorites().filter(i => products[i]).length ? favorites().filter(i => products[i]).map(tile).join('') : 'Save a product to find it here.'));
 document.querySelectorAll('[data-dept]').forEach(a => a.onclick = () => browse(a.dataset.dept));
