@@ -75,3 +75,37 @@
  .store #filters button{font-size:14px;padding:9px 10px}
 }
 @media(max-width:365px){.market-top .brand{font-size:19px}.store .market-top .utility #my-orders{font-size:12px}.store .market-top{gap:3px}.store .market-top .utility svg{width:17px}}
+
+/* Saved products */
+#modal.saved-view{width:min(550px,94vw);padding:clamp(15px,4vw,26px);border-radius:22px;box-shadow:0 24px 80px #061c1640}
+.saved-view #modal-close{border-radius:24px;font-size:14px;padding:8px 16px;background:transparent;border-color:#819c8b80}
+#wish-title{display:flex;align-items:center;gap:10px;margin:0 0 18px;font:600 32px/38px Georgia;letter-spacing:-1px}
+#wish-title span{font:600 14px system-ui;background:#e4efac;color:#153c32;border-radius:18px;padding:4px 10px;letter-spacing:0}
+.wishlist ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.wish-row{display:grid;grid-template-columns:94px minmax(0,1fr) 40px;gap:8px 14px;background:var(--card);border:1px solid #80988a40;border-radius:16px;padding:12px}
+.wish-info{display:grid;grid-template-columns:subgrid;grid-column:1/-1;grid-row:1/3;grid-template-rows:subgrid;gap:inherit;text-align:left;border:0;padding:0}
+.wish-info .photo{grid-row:1/3;height:100%;min-height:112px;width:100%;border-radius:10px;object-fit:contain}
+.wish-info span{grid-column:2;overflow-wrap:anywhere}
+.wish-info small{opacity:.8;font-size:12px}
+.wish-info strong{display:block;margin:3px 0 5px;font:600 19px/1.15 Georgia}
+.wish-info:hover strong{text-decoration:underline}
+.wish-info b{font-size:15px}
+.wish-remove{grid-area:1/3;align-self:start;border:0;border-radius:50%;background:#fce9e5;color:#ad3e42;padding:0;height:40px;display:grid;place-items:center;z-index:1}
+.wish-remove svg{fill:currentColor;width:18px}
+.wish-remove:hover svg{fill:none}
+.wish-add{background:#164937;color:white;font-size:14px;font-weight:600;border-radius:24px;padding:10px 18px;border:none}
+.wish-row .wish-add{grid-column:2/4;grid-row:2;justify-self:start;z-index:1}
+.dark .wish-add{background:#e4efac;color:#153c32}
+.wish-add:hover{filter:brightness(1.12)}
+.wish-empty{text-align:center;padding:14px 0 22px}
+.wish-art{position:relative;display:grid;place-items:center;margin:0 auto 24px;width:110px;height:100px}
+.wish-art:before,.wish-art:after{content:"";position:absolute;width:64px;height:80px;border-radius:12px;background:#d7e2b3;transform:translateX(-12px) rotate(-15deg);box-shadow:0 5px 14px #102b231a}
+.wish-art:after{background:#fff9ed;transform:translateX(9px) rotate(10deg)}
+.wish-art svg{z-index:1;transform:translateX(9px) rotate(10deg);width:32px;height:32px;color:#b24646;fill:#f4b5a8}
+.wish-empty h3{font:600 25px Georgia;margin:0}
+.wish-empty p{max-width:270px;margin:10px auto 22px;font-size:15px;line-height:1.5;opacity:.82}
+.wish-empty .wish-add{padding:13px 22px}
+@media(max-width:430px){
+ .wish-row{grid-template-columns:74px minmax(0,1fr) 40px;gap:8px;padding:9px}
+ .wish-info strong{font-size:17px}
+}

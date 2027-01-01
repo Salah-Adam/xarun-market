@@ -71,6 +71,8 @@ function render() {
 }
 
 function show(html, orders = false) {
+  el('modal').classList.remove('saved-view');
+  el('modal').removeAttribute('aria-labelledby');
   el('track').hidden = !orders;
   el('profile-menu').open = false;
   el('panel').innerHTML = html;
@@ -350,7 +352,54 @@ el('market-search').onsubmit = event => {
 };
 el('track').onclick = openTrack;
 if (location.hash === '#track') openTrack();
-el('saved').onclick = () => show('<h2>Saved products</h2>' + (favorites().filter(i => products[i]).length ? favorites().filter(i => products[i]).map(tile).join('') : 'Save a product to find it here.'));
+function showSaved() {
+  const ids = favorites().filter(i => Number.isInteger(i) && products[i]).reverse();
+  const heart = el('saved').querySelector('svg').outerHTML;
+  const rows = ids.map(i => {
+    const p = products[i];
+    return `<li class="wish-row">
+      <button class="wish-info" data-view="${i}">${imgTag(i)}
+        <span><small>${esc(p.category)}</small><strong>${esc(p.name)}</strong><b>${usd(p.price_cents / 100)}</b></span>
+      </button>
+      <button class="wish-remove" data-remove="${i}" aria-label="Remove ${esc(p.name)} from saved" title="Remove from saved">${heart}</button>
+      <button class="wish-add" data-add="${i}">Add to cart</button>
+    </li>`;
+  }).join('');
+  show(`<section class="wishlist">
+    <h2 id="wish-title">Saved${ids.length ? ` <span>${ids.length}</span>` : ''}</h2>
+    ${rows ? `<ul>${rows}</ul>` : `<div class="wish-empty">
+      <div class="wish-art" aria-hidden="true">${heart}</div>
+      <h3>No saved items yet</h3>
+      <p>Tap the heart on a product to keep it here for later.</p>
+      <button class="wish-add" id="wish-browse">Explore products &rarr;</button>
+    </div>`}
+  </section>`);
+  const modal = el('modal');
+  modal.classList.add('saved-view');
+  modal.setAttribute('aria-labelledby', 'wish-title');
+  const list = el('panel').querySelector('.wishlist');
+  list.onclick = event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const {add, view, remove} = button.dataset;
+    if (add !== undefined) return change(Number(add), 1);
+    if (view !== undefined) return detail(Number(view));
+    if (remove !== undefined) {
+      const top = modal.scrollTop;
+      const pos = ids.indexOf(Number(remove));
+      toggleSaved(Number(remove));
+      showSaved();
+      modal.scrollTop = top;
+      const remaining = modal.querySelectorAll('[data-remove]');
+      (remaining[pos] || remaining[pos-1] || el('wish-browse')).focus();
+    } else if (button.id === 'wish-browse') {
+      modal.close();
+      browse('All');
+      el('shop').scrollIntoView();
+    }
+  };
+}
+el('saved').onclick = showSaved;
 document.querySelectorAll('[data-dept]').forEach(a => a.onclick = () => browse(a.dataset.dept));
 document.body.classList.toggle('dark', read('dark', false));
 const profile = el('profile-menu');
