@@ -113,35 +113,82 @@ async function checkout() {
   const entries = Object.entries(cart).filter(([i, n]) => products[i] && n > 0);
   if (!entries.length) { basket(); return; }
 
-  show(`<h2>Checkout</h2><p>${entries.map(([i, n]) => `${esc(products[i].name)} × ${n}`).join(' • ')}</p>
-    <form id="order">
-      ${['Name', 'Phone', 'City', 'Address'].map(k => `<label>${k}<input required maxlength="240" ${k === 'Phone' ? 'type="tel"' : ''}></label>`).join('')}
-      <label>Payment method<select>${['EVC Plus', 'Zaad', 'eDahab', 'Cash on delivery'].map(k => `<option>${k}</option>`).join('')}</select></label>
-      <p>Demo checkout. Your delivery details are visible to the store admin. No payment is collected.</p>
-      <div class="checkout-footer">
-        <p role="status" id="error"></p>
-        <button type="submit" class="buy">Place order · ${moneyCents(totalCents())}</button>
-      </div>
-    </form>`);
+  show('<h2>Checkout</h2><p id="delivery-loading" role="status">Checking delivery details…</p>');
+  const loading = el('delivery-loading');
+  let previous;
+  let failed = false;
+  try {
+    const {data, error} = await supabase.from('orders')
+      .select('customer_name,customer_phone,customer_city,customer_address,method')
+      .eq('user_id', user.id)
+      .order('created_at', {ascending:false})
+      .order('id', {ascending:false})
+      .limit(1).maybeSingle();
+    if (error) throw error;
+    previous = data;
+  } catch {
+    failed = true;
+  }
+  if (!el('modal').open || loading !== el('delivery-loading')) return;
+  const fields = [
+    ['Name', 'customer_name', 2, 240, 'name'],
+    ['Phone', 'customer_phone', 5, 40, 'tel'],
+    ['City', 'customer_city', 2, 240, 'address-level2'],
+    ['Address', 'customer_address', 4, 240, 'street-address']
+  ];
+  const saved = fields.map(([, key]) => previous?.[key]?.trim() || '');
+  const methods = ['EVC Plus', 'Zaad', 'eDahab', 'Cash on delivery'];
+  const reusable = methods.includes(previous?.method) &&
+    fields.every(([, , min, max], i) => saved[i].length >= min && saved[i].length <= max);
 
-  el('order').onsubmit = async e => {
+  function drawOrder(review) {
+    show(`<h2>${review ? 'Review order' : 'Checkout'}</h2>
+      <p>${entries.map(([i, n]) => `${esc(products[i].name)} × ${n}`).join(' • ')}</p>
+      ${failed ? '<p role="alert">Could not load your last delivery details. <button id="retry-details">Retry</button> or enter them below.</p>' : ''}
+      <form id="order">
+        ${review ? `<section class="tracking-line">
+          <div style="overflow-wrap:anywhere"><strong>Deliver to</strong>
+            <p>${esc(saved[0])} · ${esc(saved[1])}<br>${esc(saved[3])}, ${esc(saved[2])}</p>
+            <strong>Payment</strong> · ${esc(previous.method)}
+          </div>
+          <button type="button" id="edit-delivery">Edit</button>
+        </section>` : `
+        ${fields.map(([label, key, min, max, auto], i) => `<label>${label}<input name="${key}" type="${auto === 'tel' ? 'tel' : 'text'}" autocomplete="${auto}" required minlength="${min}" maxlength="${max}" value="${esc(saved[i])}"></label>`).join('')}
+        <label>Payment method<select>${methods.map(m => `<option${m === previous?.method ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
+        ${reusable ? '<button type="button" id="cancel-edit">Cancel changes</button>' : ''}`}
+        <p>Demo checkout. No payment is collected.</p>
+        <div class="checkout-footer">
+          <p role="status" id="error"></p>
+          <button type="submit" class="buy">Place order · ${moneyCents(totalCents())}</button>
+        </div>
+      </form>`);
+    if (review) el('edit-delivery').onclick = () => drawOrder(false);
+    else if (reusable) el('cancel-edit').onclick = () => drawOrder(true);
+    if (failed) el('retry-details').onclick = checkout;
+    el('order').onsubmit = event => submitOrder(event, review);
+  }
+  drawOrder(reusable);
+
+  async function submitOrder(e, review) {
     e.preventDefault();
     const form = e.target;
-    const button = form.querySelector('button');
+    const button = form.querySelector('[type=submit]');
     if (button.disabled) return;
     const label = button.textContent;
     button.textContent = 'Placing order…';
     form.querySelector('#error').textContent = '';
     button.disabled = true;
     const items = entries.map(([i, n]) => [products[i].id, n]);
-    const customer = [...form.querySelectorAll('input')].map(f => f.value.trim());
-    const method = form.querySelector('select').value;
-    const fingerprint = JSON.stringify([items, customer, method]);
-    const pending = read('pendingOrder', null);
-    const id = pending?.fingerprint === fingerprint ? pending.id : 'XM-' + crypto.randomUUID().toUpperCase();
-    save('pendingOrder', { id, fingerprint });
-
+    const customer = review ? saved : [...form.querySelectorAll('input')].map(f => f.value.trim());
+    const method = review ? previous.method : form.querySelector('select').value;
+    const controls = form.querySelectorAll('button, input, select');
+    controls.forEach(control => control.disabled = true);
     try {
+      if ((await getSessionUser())?.id !== user.id) throw Error('Account changed. Please reopen checkout.');
+      const fingerprint = JSON.stringify([user.id, items, customer, method]);
+      const pending = read('pendingOrder', null);
+      const id = pending?.fingerprint === fingerprint ? pending.id : 'XM-' + crypto.randomUUID().toUpperCase();
+      save('pendingOrder', { id, fingerprint });
       const { data, error } = await supabase.rpc('place_order', {
         p_id: id,
         p_items: items,
@@ -164,9 +211,9 @@ async function checkout() {
     } catch (err) {
       form.querySelector('#error').textContent = err.message || 'Unable to place order. Please try again.';
       button.textContent = label;
-      button.disabled = false;
+      controls.forEach(control => control.disabled = false);
     }
-  };
+  }
 }
 
 function openTrack() {
